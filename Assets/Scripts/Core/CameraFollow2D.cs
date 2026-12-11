@@ -6,8 +6,8 @@ namespace KullerinYolu.Core
     {
         [Header("Follow")]
         [SerializeField] private Transform target;
-        [SerializeField] private Vector3 offset = new Vector3(1.5f, 1.8f, -10f);
-        [SerializeField] private float smoothSpeed = 6f;
+        [SerializeField] private Vector3 offset = new Vector3(1.5f, 2.35f, -10f);
+        [SerializeField] private float smoothSpeed = 6.5f;
         [SerializeField] private float minX = -4f;
         [SerializeField] private float maxX = 48f;
         [SerializeField] private float minY = -2f;
@@ -25,7 +25,7 @@ namespace KullerinYolu.Core
             if (cachedCamera != null)
             {
                 cachedCamera.orthographic = true;
-                cachedCamera.orthographicSize = 5.6f;
+                cachedCamera.orthographicSize = 4.6f;
             }
         }
 

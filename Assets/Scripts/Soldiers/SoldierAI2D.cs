@@ -21,6 +21,9 @@ namespace KullerinYolu.Soldiers
         private HealthComponent health;
         private SpriteRenderer bodyRenderer;
         private SpriteRenderer badgeRenderer;
+        private SpriteRenderer shadowRenderer;
+        private PixelAnimator2D animator2D;
+        private CharacterClipSet soldierClips;
 
         private SoldierBehaviorState currentState = SoldierBehaviorState.Neutral;
         private SoldierBehaviorState? forcedOutcomeOnApproach;
@@ -68,14 +71,30 @@ namespace KullerinYolu.Soldiers
 
         private void SetupVisuals()
         {
+            soldierClips = PixelSpriteLibrary.GetSoldierClips();
+
             if (bodyRenderer == null)
             {
                 GameObject vis = new GameObject("Visual");
                 vis.transform.SetParent(transform, false);
                 bodyRenderer = vis.AddComponent<SpriteRenderer>();
-                bodyRenderer.sprite = ProceduralSpriteFactory.GetSoldierSprite();
+                if (soldierClips != null && soldierClips.Idle != null && soldierClips.Idle.Length > 0)
+                {
+                    bodyRenderer.sprite = soldierClips.Idle[0];
+                }
+                else
+                {
+                    bodyRenderer.sprite = ProceduralSpriteFactory.GetSoldierSprite();
+                }
                 bodyRenderer.sortingOrder = 5;
                 ProceduralSpriteFactory.ApplyDefaultMaterial(bodyRenderer);
+            }
+
+            animator2D = gameObject.AddComponent<PixelAnimator2D>();
+            animator2D.Setup(bodyRenderer);
+            if (soldierClips != null)
+            {
+                animator2D.Play("Idle", soldierClips.Idle, 6f, true);
             }
 
             if (badgeRenderer == null)
@@ -83,11 +102,23 @@ namespace KullerinYolu.Soldiers
                 GameObject badge = new GameObject("StateBadge");
                 badge.transform.SetParent(transform, false);
                 badge.transform.localPosition = new Vector3(0f, 2.35f, 0f);
-                badge.transform.localScale = new Vector3(0.35f, 0.35f, 1f);
+                badge.transform.localScale = new Vector3(0.28f, 0.28f, 1f);
                 badgeRenderer = badge.AddComponent<SpriteRenderer>();
-                badgeRenderer.sprite = ProceduralSpriteFactory.GetRectSprite();
+                badgeRenderer.sprite = PixelSpriteLibrary.GetEmberSprite() ?? ProceduralSpriteFactory.GetRectSprite();
                 badgeRenderer.sortingOrder = 9;
                 ProceduralSpriteFactory.ApplyDefaultMaterial(badgeRenderer);
+            }
+
+            if (shadowRenderer == null)
+            {
+                GameObject shadowObj = new GameObject("ContactShadow");
+                shadowObj.transform.SetParent(transform, false);
+                shadowObj.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+                shadowObj.transform.localScale = new Vector3(0.88f, 0.78f, 1f);
+                shadowRenderer = shadowObj.AddComponent<SpriteRenderer>();
+                shadowRenderer.sprite = PixelSpriteLibrary.GetShadowSprite();
+                shadowRenderer.sortingOrder = 2;
+                ProceduralSpriteFactory.ApplyDefaultMaterial(shadowRenderer);
             }
         }
 
@@ -97,6 +128,10 @@ namespace KullerinYolu.Soldiers
             if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing)
             {
                 rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                if (animator2D != null && soldierClips != null && !animator2D.IsLocked)
+                {
+                    animator2D.Play("Idle", soldierClips.Idle, 6f, true);
+                }
                 return;
             }
 
@@ -108,6 +143,7 @@ namespace KullerinYolu.Soldiers
             {
                 case SoldierBehaviorState.Neutral:
                     rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                    if (animator2D != null && soldierClips != null) animator2D.Play("Idle", soldierClips.Idle, 6f, true);
                     if (knight != null && !hasEvaluated && Vector2.Distance(transform.position, knight.transform.position) <= evaluateRange)
                     {
                         EvaluateKnightApproach();
@@ -178,11 +214,19 @@ namespace KullerinYolu.Soldiers
                     float speed = profile != null ? profile.MoveSpeed : 4.4f;
                     SetFacing(dx > 0f ? 1 : -1);
                     rb.linearVelocity = new Vector2(facingDir * speed, rb.linearVelocity.y);
+                    if (animator2D != null && soldierClips != null && !animator2D.IsLocked)
+                    {
+                        animator2D.Play("Walk", soldierClips.Walk, 10f, true);
+                    }
                 }
                 else
                 {
                     SetFacing(knight.FacingDirection);
                     rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                    if (animator2D != null && soldierClips != null && !animator2D.IsLocked)
+                    {
+                        animator2D.Play("Idle", soldierClips.Idle, 6f, true);
+                    }
                 }
             }
         }
@@ -193,6 +237,10 @@ namespace KullerinYolu.Soldiers
             float speed = (profile != null ? profile.MoveSpeed : 4.4f) * 1.45f;
             SetFacing(-1);
             rb.linearVelocity = new Vector2(-speed, rb.linearVelocity.y);
+            if (animator2D != null && soldierClips != null)
+            {
+                animator2D.Play("Flee", soldierClips.Flee, 12f, true);
+            }
 
             if (fleeTimer >= 3.5f)
             {
@@ -244,10 +292,18 @@ namespace KullerinYolu.Soldiers
                 {
                     PerformMeleeStrike(targetHealth);
                 }
+                else if (animator2D != null && soldierClips != null && !animator2D.IsLocked)
+                {
+                    animator2D.Play("Idle", soldierClips.Idle, 6f, true);
+                }
             }
             else
             {
                 rb.linearVelocity = new Vector2(facingDir * speed, rb.linearVelocity.y);
+                if (animator2D != null && soldierClips != null && !animator2D.IsLocked)
+                {
+                    animator2D.Play("Walk", soldierClips.Walk, 10f, true);
+                }
             }
         }
 
@@ -256,6 +312,11 @@ namespace KullerinYolu.Soldiers
             attackTimer = attackCooldown;
             float dmg = profile != null ? profile.AttackDamage : 14f;
             bool isBetrayer = currentState == SoldierBehaviorState.Betrayed;
+
+            if (animator2D != null && soldierClips != null)
+            {
+                animator2D.PlayOnce("Attack", soldierClips.Attack, 14f, 0.28f);
+            }
 
             if (directTarget != null && directTarget.IsAlive && FactionUtility.AreHostile(health.Faction, directTarget.Faction))
             {
@@ -268,15 +329,12 @@ namespace KullerinYolu.Soldiers
                     isBetrayer ? 7f : 0f));
             }
 
-            GameObject slashObj = new GameObject("SoldierSlash");
-            slashObj.transform.position = transform.position + new Vector3(facingDir * 0.8f, 1.0f, 0f);
-            slashObj.transform.localScale = new Vector3(facingDir * 1.0f, 1.0f, 1f);
-            SpriteRenderer sr = slashObj.AddComponent<SpriteRenderer>();
-            sr.sprite = ProceduralSpriteFactory.GetSlashArcSprite();
-            sr.color = isBetrayer ? new Color(0.9f, 0.2f, 0.2f, 0.85f) : new Color(0.7f, 0.9f, 1f, 0.85f);
-            sr.sortingOrder = 11;
-            ProceduralSpriteFactory.ApplyDefaultMaterial(sr);
-            Destroy(slashObj, 0.12f);
+            Color slashTint = isBetrayer ? new Color(0.95f, 0.25f, 0.25f, 0.9f) : new Color(0.75f, 0.92f, 1f, 0.9f);
+            Sprite[] frames = PixelSpriteLibrary.GetSlashFrames();
+            if (frames != null && frames.Length > 0)
+            {
+                AnimatedEffect2D.Spawn(transform.position + new Vector3(facingDir * 0.75f, 1.0f, 0f), frames, slashTint, 20f, facingDir, 0.9f, 11);
+            }
         }
 
         private EnemyController2D FindNearestEnemy(float maxDist)
@@ -335,14 +393,14 @@ namespace KullerinYolu.Soldiers
                 case SoldierBehaviorState.Neutral:
                     health.SetFaction(Faction.Neutral);
                     health.SetBlockReductionProvider(null);
-                    bodyColor = new Color(0.72f, 0.78f, 0.88f, 1f);
+                    bodyColor = new Color(0.92f, 0.94f, 0.98f, 1f);
                     badgeColor = new Color(0.75f, 0.75f, 0.8f, 0.9f);
                     break;
 
                 case SoldierBehaviorState.Ally:
                     health.SetFaction(Faction.KnightAndAllies);
                     health.SetBlockReductionProvider(null);
-                    bodyColor = new Color(0.62f, 0.82f, 1f, 1f);
+                    bodyColor = new Color(0.88f, 0.96f, 1f, 1f);
                     badgeColor = new Color(0.3f, 0.8f, 1f, 1f);
                     callout = profile != null ? profile.JoinLine : "Seninleyim!";
                     break;
@@ -350,7 +408,7 @@ namespace KullerinYolu.Soldiers
                 case SoldierBehaviorState.Fleeing:
                     health.SetFaction(Faction.Neutral);
                     fleeTimer = 0f;
-                    bodyColor = new Color(0.55f, 0.55f, 0.58f, 0.88f);
+                    bodyColor = new Color(0.74f, 0.74f, 0.78f, 0.92f);
                     badgeColor = new Color(0.55f, 0.55f, 0.55f, 0.8f);
                     callout = profile != null ? profile.FleeLine : "Kaçmalıyım!";
                     break;
@@ -358,7 +416,7 @@ namespace KullerinYolu.Soldiers
                 case SoldierBehaviorState.Betrayed:
                     health.SetFaction(Faction.Betrayers);
                     health.SetBlockReductionProvider(null);
-                    bodyColor = new Color(0.9f, 0.35f, 0.35f, 1f);
+                    bodyColor = new Color(1f, 0.62f, 0.62f, 1f);
                     badgeColor = new Color(0.95f, 0.18f, 0.18f, 1f);
                     callout = profile != null ? profile.BetrayLine : "Kral kazanacak!";
                     break;
@@ -367,7 +425,7 @@ namespace KullerinYolu.Soldiers
                     health.SetFaction(Faction.KnightAndAllies);
                     // Damage resistance so the sacrificing comrade visibly holds the enemy wave
                     health.SetBlockReductionProvider(() => 0.45f);
-                    bodyColor = new Color(1f, 0.86f, 0.52f, 1f);
+                    bodyColor = new Color(1f, 0.92f, 0.72f, 1f);
                     badgeColor = new Color(1f, 0.75f, 0.2f, 1f);
                     callout = profile != null ? profile.SacrificeLine : "Onları ben tutarım, ilerle!";
                     break;
@@ -391,7 +449,11 @@ namespace KullerinYolu.Soldiers
         private void SetFacing(int dir)
         {
             facingDir = dir >= 0 ? 1 : -1;
-            if (bodyRenderer != null)
+            if (animator2D != null)
+            {
+                animator2D.SetFlipX(facingDir < 0);
+            }
+            else if (bodyRenderer != null)
             {
                 bodyRenderer.flipX = facingDir < 0;
             }
@@ -404,12 +466,17 @@ namespace KullerinYolu.Soldiers
             bool wasSacrificing = currentState == SoldierBehaviorState.Sacrificing;
             ApplyState(SoldierBehaviorState.Dead, false);
 
+            if (animator2D != null && soldierClips != null)
+            {
+                animator2D.PlayOnce("Death", soldierClips.Death, 8f, 0.5f);
+            }
+
             if (wasSacrificing)
             {
                 FloatingText2D.Spawn(transform.position + Vector3.up * 2.4f, "Unutma... bizi...", new Color(1f, 0.85f, 0.4f, 1f), 2.0f);
             }
 
-            Destroy(gameObject, 0.3f);
+            Destroy(gameObject, 0.55f);
         }
 
         public static int GetActiveAllyCount()

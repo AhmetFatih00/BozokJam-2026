@@ -21,6 +21,7 @@ namespace KullerinYolu.UI
 
         // HUD
         private GameObject hudRoot;
+        private Image vignetteOverlay;
         private Image hpFill;
         private Text hpText;
         private Image humanityFill;
@@ -29,6 +30,15 @@ namespace KullerinYolu.UI
         private Text alliesCountText;
         private Text chapterBannerText;
         private Text objectiveText;
+
+        // Boss Bar
+        private GameObject bossBarRoot;
+        private Image bossHpFill;
+        private Text bossNameText;
+
+        // Pause Menu
+        private GameObject pausePanel;
+        private bool isPaused;
 
         // Main Menu
         private GameObject mainMenuPanel;
@@ -81,6 +91,11 @@ namespace KullerinYolu.UI
 
         private void OnDestroy()
         {
+            if (isPaused)
+            {
+                isPaused = false;
+                Time.timeScale = 1f;
+            }
             UnwireEvents();
             if (Instance == this)
             {
@@ -183,7 +198,34 @@ namespace KullerinYolu.UI
                 if (kb.digit1Key.wasPressedThisFrame && choiceButtons.Count >= 1) choiceButtons[0].onClick.Invoke();
                 else if (kb.digit2Key.wasPressedThisFrame && choiceButtons.Count >= 2) choiceButtons[1].onClick.Invoke();
                 else if (kb.digit3Key.wasPressedThisFrame && choiceButtons.Count >= 3) choiceButtons[2].onClick.Invoke();
+                return;
             }
+
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.Playing && kb.escapeKey.wasPressedThisFrame)
+            {
+                TogglePause();
+            }
+        }
+
+        public void TogglePause()
+        {
+            SetPaused(!isPaused);
+        }
+
+        public void SetPaused(bool paused)
+        {
+            isPaused = paused;
+            if (pausePanel != null) pausePanel.SetActive(isPaused);
+            Time.timeScale = isPaused ? 0f : 1f;
+        }
+
+        public void SetBossBar(string bossTitle, float current, float max, bool visible)
+        {
+            if (bossBarRoot == null) return;
+            bossBarRoot.SetActive(visible);
+            if (!visible) return;
+            if (bossNameText != null) bossNameText.text = $"{bossTitle}  ({Mathf.CeilToInt(current)} / {Mathf.CeilToInt(max)})";
+            if (bossHpFill != null) bossHpFill.fillAmount = max > 0f ? Mathf.Clamp01(current / max) : 0f;
         }
 
         private void UpdateLiveHudValues()
@@ -206,6 +248,13 @@ namespace KullerinYolu.UI
                 humanityFill.color = mods.VisorTint;
                 humanityText.text = $"İNSANLIK: {Mathf.RoundToInt(h.CurrentHumanity)} / 100";
                 humanityStageText.text = $"{mods.StageTitleTurkish}  |  {mods.StageDescriptionTurkish}";
+
+                if (vignetteOverlay != null)
+                {
+                    float corruption = 1f - h.NormalizedHumanity;
+                    float alpha = corruption > 0.25f ? Mathf.Lerp(0f, 0.26f, (corruption - 0.25f) / 0.75f) : 0f;
+                    vignetteOverlay.color = new Color(0.55f, 0.04f, 0.08f, alpha);
+                }
             }
 
             if (alliesCountText != null)
@@ -221,11 +270,19 @@ namespace KullerinYolu.UI
 
         private void RefreshPanelsForState(GameState state)
         {
+            if (state != GameState.Playing && isPaused)
+            {
+                SetPaused(false);
+            }
             if (mainMenuPanel != null) mainMenuPanel.SetActive(state == GameState.MainMenu);
             if (hudRoot != null) hudRoot.SetActive(state == GameState.Playing || state == GameState.ChoiceActive || state == GameState.Cutscene || state == GameState.Prologue);
             if (gameOverPanel != null) gameOverPanel.SetActive(state == GameState.PermadeathGameOver);
             if (victoryPanel != null) victoryPanel.SetActive(state == GameState.TragicVictoryEnding);
             if (choicePanel != null && state != GameState.ChoiceActive) choicePanel.SetActive(false);
+            if (bossBarRoot != null && state != GameState.Playing && state != GameState.Cutscene && state != GameState.ChoiceActive)
+            {
+                bossBarRoot.SetActive(false);
+            }
         }
 
         private void HandleHumanityChanged(float current, float max, HumanityStage stage)
@@ -404,6 +461,7 @@ namespace KullerinYolu.UI
             BuildMainMenu(canvasObj.transform);
             BuildNarrationPanel(canvasObj.transform);
             BuildChoicePanel(canvasObj.transform);
+            BuildPausePanel(canvasObj.transform);
             BuildGameOverPanel(canvasObj.transform);
             BuildVictoryPanel(canvasObj.transform);
         }
@@ -414,6 +472,14 @@ namespace KullerinYolu.UI
             hudRoot.transform.SetParent(parent, false);
             RectTransform hudRt = hudRoot.AddComponent<RectTransform>();
             StretchFull(hudRt);
+
+            // Subtle atmospheric Humanity Vignette tint
+            GameObject vigObj = new GameObject("HumanityVignette");
+            vigObj.transform.SetParent(hudRoot.transform, false);
+            StretchFull(vigObj.AddComponent<RectTransform>());
+            vignetteOverlay = vigObj.AddComponent<Image>();
+            vignetteOverlay.raycastTarget = false;
+            vignetteOverlay.color = new Color(0.55f, 0.04f, 0.08f, 0f);
 
             // Top-Left Stats Panel
             RectTransform statsPanel = CreatePanel(hudRoot.transform, "StatsPanel", new Vector2(24f, -24f), new Vector2(460f, 148f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Color(0.05f, 0.06f, 0.09f, 0.82f));
@@ -431,15 +497,35 @@ namespace KullerinYolu.UI
             AlignTopCenter(objectiveText.rectTransform, new Vector2(0f, -44f), new Vector2(610f, 30f));
 
             // Bottom Controls Strip
-            RectTransform ctrlPanel = CreatePanel(hudRoot.transform, "ControlsStrip", new Vector2(0f, 16f), new Vector2(880f, 36f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Color(0.04f, 0.05f, 0.08f, 0.72f));
-            Text ctrlText = CreateText(ctrlPanel, "[A/D] Hareket   |   [Space/W] Zıpla   |   [Sol Tık / J] Saldırı   |   [Sağ Tık / K] Savunma   |   [Shift] Atılma", 15, FontStyle.Normal, Vector2.zero, new Vector2(860f, 32f), TextAnchor.MiddleCenter, new Color(0.82f, 0.84f, 0.88f, 0.92f));
+            RectTransform ctrlPanel = CreatePanel(hudRoot.transform, "ControlsStrip", new Vector2(0f, 16f), new Vector2(1060f, 36f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Color(0.04f, 0.05f, 0.08f, 0.78f));
+            Text ctrlText = CreateText(ctrlPanel, "[A/D] Hareket  |  [Space/W] Zıpla  |  [Sol Tık/J] Kombo Saldırı  |  [Sağ Tık/K] Savunma & Savuşturma  |  [Shift] Atılma  |  [Esc] Duraklat", 14, FontStyle.Normal, Vector2.zero, new Vector2(1040f, 32f), TextAnchor.MiddleCenter, new Color(0.84f, 0.86f, 0.90f, 0.94f));
             StretchFull(ctrlText.rectTransform);
+
+            // Dedicated Boss Health Bar (Bölüm 5 & Bölüm 6)
+            RectTransform bossPanel = CreatePanel(hudRoot.transform, "BossBarPanel", new Vector2(0f, -118f), new Vector2(680f, 44f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Color(0.06f, 0.03f, 0.04f, 0.88f));
+            bossBarRoot = bossPanel.gameObject;
+            bossHpFill = CreateBar(bossPanel, new Vector2(12f, -10f), new Vector2(656f, 24f), new Color(0.76f, 0.14f, 0.18f, 1f), out bossNameText, "BOSS");
+            bossBarRoot.SetActive(false);
         }
 
         private void BuildMainMenu(Transform parent)
         {
-            mainMenuPanel = CreateFullscreenOverlay(parent, "MainMenuPanel", new Color(0.04f, 0.04f, 0.06f, 0.94f));
-            RectTransform card = CreatePanel(mainMenuPanel.transform, "MenuCard", Vector2.zero, new Vector2(760f, 430f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Color(0.09f, 0.09f, 0.13f, 0.98f));
+            mainMenuPanel = CreateFullscreenOverlay(parent, "MainMenuPanel", new Color(0.04f, 0.04f, 0.06f, 0.96f));
+
+            Sprite menuBg = PixelSpriteLibrary.GetChapterBackground(ChapterId.Prolog_KoyBaskini);
+            if (menuBg != null)
+            {
+                GameObject bgImgObj = new GameObject("MenuBackdropArt");
+                bgImgObj.transform.SetParent(mainMenuPanel.transform, false);
+                RectTransform bgRt = bgImgObj.AddComponent<RectTransform>();
+                StretchFull(bgRt);
+                Image bgImg = bgImgObj.AddComponent<Image>();
+                bgImg.sprite = menuBg;
+                bgImg.preserveAspect = false;
+                bgImg.color = new Color(0.45f, 0.36f, 0.38f, 0.85f);
+            }
+
+            RectTransform card = CreatePanel(mainMenuPanel.transform, "MenuCard", Vector2.zero, new Vector2(760f, 430f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Color(0.06f, 0.06f, 0.09f, 0.90f));
 
             Text title = CreateText(card, "⚔️ KÜLLERİN YOLU", 46, FontStyle.Bold, Vector2.zero, new Vector2(700f, 70f), TextAnchor.MiddleCenter, new Color(0.96f, 0.78f, 0.38f, 1f));
             AlignTopCenter(title.rectTransform, new Vector2(0f, -38f), new Vector2(700f, 70f));
@@ -528,6 +614,44 @@ namespace KullerinYolu.UI
 
             choiceOptionsContainer = container.transform;
             choicePanel.SetActive(false);
+        }
+
+        private void BuildPausePanel(Transform parent)
+        {
+            pausePanel = CreateFullscreenOverlay(parent, "PausePanel", new Color(0.02f, 0.02f, 0.04f, 0.82f));
+            RectTransform card = CreatePanel(pausePanel.transform, "PauseCard", Vector2.zero, new Vector2(460f, 310f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Color(0.08f, 0.08f, 0.12f, 0.98f));
+
+            Text title = CreateText(card, "OYUN DURAKLATILDI", 30, FontStyle.Bold, Vector2.zero, new Vector2(420f, 46f), TextAnchor.MiddleCenter, new Color(0.96f, 0.80f, 0.42f, 1f));
+            AlignTopCenter(title.rectTransform, new Vector2(0f, -24f), new Vector2(420f, 46f));
+
+            GameObject holder = new GameObject("Buttons");
+            holder.transform.SetParent(card, false);
+            RectTransform hRt = holder.AddComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.5f, 0f);
+            hRt.anchorMax = new Vector2(0.5f, 0f);
+            hRt.pivot = new Vector2(0.5f, 0f);
+            hRt.anchoredPosition = new Vector2(0f, 30f);
+            hRt.sizeDelta = new Vector2(360f, 185f);
+
+            VerticalLayoutGroup vlg = holder.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 12f;
+            vlg.childAlignment = TextAnchor.MiddleCenter;
+            vlg.childControlWidth = false;
+            vlg.childControlHeight = false;
+
+            CreateButton(holder.transform, "Devam Et [Esc]", new Vector2(340f, 46f), new Color(0.20f, 0.30f, 0.40f, 1f), () => SetPaused(false));
+            CreateButton(holder.transform, "Baştan Başla (Prolog)", new Vector2(340f, 44f), new Color(0.45f, 0.17f, 0.17f, 1f), () =>
+            {
+                SetPaused(false);
+                if (ChapterManager.Instance != null) ChapterManager.Instance.StartCampaign(true);
+            });
+            CreateButton(holder.transform, "Ana Menü", new Vector2(340f, 44f), new Color(0.18f, 0.19f, 0.24f, 1f), () =>
+            {
+                SetPaused(false);
+                if (GameManager.Instance != null) GameManager.Instance.SetGameState(GameState.MainMenu);
+            });
+
+            pausePanel.SetActive(false);
         }
 
         private void BuildGameOverPanel(Transform parent)

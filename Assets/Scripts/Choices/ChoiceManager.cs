@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using KullerinYolu.Audio;
 using KullerinYolu.Core;
 using KullerinYolu.Player;
 using KullerinYolu.Soldiers;
@@ -88,6 +89,7 @@ namespace KullerinYolu.Choices
                 GameManager.Instance.SetGameState(GameState.ChoiceActive);
             }
 
+            if (SoundManager.Instance != null) SoundManager.Instance.PlayChoice();
             OnChoicePresented?.Invoke(choiceData);
         }
 
@@ -135,6 +137,7 @@ namespace KullerinYolu.Choices
                 GameManager.Instance.SetGameState(GameState.Playing);
             }
 
+            if (SoundManager.Instance != null) SoundManager.Instance.PlayChoice();
             OnChoiceResolved?.Invoke(chosen);
             callback?.Invoke();
         }

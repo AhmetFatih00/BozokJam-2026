@@ -14,7 +14,7 @@ namespace KullerinYolu.Player
         private HumanityStage lastObservedStage = HumanityStage.Pure;
         private bool subscribed;
 
-        public void Initialize(SpriteRenderer body, SpriteRenderer visor)
+        public void Initialize(SpriteRenderer body, SpriteRenderer visor = null)
         {
             bodyRenderer = body;
             visorRenderer = visor;
@@ -86,6 +86,15 @@ namespace KullerinYolu.Player
                     psRenderer.sharedMaterial = mat;
                 }
                 psRenderer.sortingOrder = 4;
+            }
+
+            Sprite ember = PixelSpriteLibrary.GetEmberSprite();
+            if (ember != null)
+            {
+                ParticleSystem.TextureSheetAnimationModule tsa = ashParticles.textureSheetAnimation;
+                tsa.enabled = true;
+                tsa.mode = ParticleSystemAnimationMode.Sprites;
+                tsa.AddSprite(ember);
             }
         }
 

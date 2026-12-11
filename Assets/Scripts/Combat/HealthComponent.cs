@@ -20,6 +20,7 @@ namespace KullerinYolu.Combat
         private Color baseColor = Color.white;
         private Func<float> blockReductionProvider;
         private Func<bool> externalInvulnerabilityProvider;
+        private Func<DamageInfo, bool> parryHandler;
 
         public Faction Faction => faction;
         public float MaxHealth => maxHealth;
@@ -28,6 +29,7 @@ namespace KullerinYolu.Combat
         public bool IsAlive => !isDead && currentHealth > 0f;
 
         public event Action<DamageInfo, float, float> OnDamaged;
+        public event Action<DamageInfo> OnPerfectParry;
         public event Action<float, float> OnHealed;
         public event Action OnDied;
 
@@ -84,6 +86,11 @@ namespace KullerinYolu.Combat
             externalInvulnerabilityProvider = provider;
         }
 
+        public void SetParryHandler(Func<DamageInfo, bool> handler)
+        {
+            parryHandler = handler;
+        }
+
         public void GrantTemporaryInvulnerability(float seconds)
         {
             invulnTimer = Mathf.Max(invulnTimer, seconds);
@@ -111,6 +118,20 @@ namespace KullerinYolu.Combat
             if (invulnTimer > 0f) return;
             if (externalInvulnerabilityProvider != null && externalInvulnerabilityProvider()) return;
 
+            if (parryHandler != null && parryHandler(info))
+            {
+                AnimatedEffect2D.Spawn(
+                    transform.position + Vector3.up * 1.15f,
+                    PixelSpriteLibrary.GetBlockFrames(),
+                    new Color(0.95f, 0.92f, 0.55f, 1f),
+                    24f,
+                    1,
+                    1.25f,
+                    16);
+                OnPerfectParry?.Invoke(info);
+                return;
+            }
+
             float reduction = blockReductionProvider != null ? Mathf.Clamp01(blockReductionProvider()) : 0f;
             float finalDamage = Mathf.Max(1f, info.Amount * (1f - reduction));
 
@@ -132,6 +153,11 @@ namespace KullerinYolu.Combat
                 StopCoroutine(nameof(HitFlashRoutine));
                 StartCoroutine(HitFlashRoutine(reduction > 0.1f));
             }
+
+            bool blockedHit = reduction > 0.1f;
+            Sprite[] fxFrames = blockedHit ? PixelSpriteLibrary.GetBlockFrames() : PixelSpriteLibrary.GetHitFrames();
+            Color fxColor = blockedHit ? new Color(0.65f, 0.9f, 1f, 0.95f) : new Color(1f, 0.72f, 0.45f, 0.95f);
+            AnimatedEffect2D.Spawn(transform.position + Vector3.up * 1.1f, fxFrames, fxColor, 20f, 1, 1.0f, 15);
 
             OnDamaged?.Invoke(resolvedInfo, currentHealth, maxHealth);
 

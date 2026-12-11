@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using KullerinYolu.Audio;
 using KullerinYolu.Chapters;
 using KullerinYolu.Choices;
 using KullerinYolu.Core;
@@ -24,7 +25,9 @@ namespace KullerinYolu.Bootstrap
             ChapterManager.ResetStaticState();
             ChoiceManager.ResetStaticState();
             GameUIManager.ResetStaticState();
+            SoundManager.ResetStaticState();
             ProceduralSpriteFactory.ResetCache();
+            PixelSpriteLibrary.ResetStaticState();
             FloatingText2D.ResetStaticState();
         }
 
@@ -47,6 +50,7 @@ namespace KullerinYolu.Bootstrap
         private void Awake()
         {
             EnsureGameManager();
+            EnsureSoundManager();
             EnsureChoiceManager();
             EnsureChapterManager();
             EnsureEventSystem();
@@ -73,6 +77,15 @@ namespace KullerinYolu.Bootstrap
             {
                 GameObject go = new GameObject("GameManager");
                 go.AddComponent<GameManager>();
+            }
+        }
+
+        private void EnsureSoundManager()
+        {
+            if (FindAnyObjectByType<SoundManager>() == null)
+            {
+                GameObject go = new GameObject("SoundManager");
+                go.AddComponent<SoundManager>();
             }
         }
 
@@ -149,7 +162,7 @@ namespace KullerinYolu.Bootstrap
             }
 
             cam.orthographic = true;
-            cam.orthographicSize = 5.6f;
+            cam.orthographicSize = 4.6f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.08f, 0.09f, 0.13f, 1f);
 
